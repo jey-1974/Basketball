@@ -1,0 +1,408 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>이차함수 농구 슛!</title>
+    <style>
+        body {
+            font-family: '맑은 고딕', sans-serif;
+            background-color: #f4f6f9;
+            color: #333;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { color: #2c3e50; margin-bottom: 5px; }
+        p.subtitle { color: #7f8c8d; margin-top: 0; margin-bottom: 20px; font-weight: bold; }
+        
+        .game-container {
+            display: flex;
+            gap: 30px;
+            background: white;
+            padding: 20px;
+            border-radius: 15px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.1);
+        }
+
+        canvas {
+            background-color: #ffffff;
+            border: 2px solid #bdc3c7;
+            border-radius: 8px;
+        }
+
+        .controls {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            width: 300px;
+        }
+
+        .level-info {
+            background: #e8f4f8;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border-left: 5px solid #3498db;
+        }
+
+        .level-info h3 { margin: 0 0 10px 0; color: #2980b9; }
+        .level-info p { margin: 5px 0; font-size: 14px; }
+
+        .equation-box {
+            background: #fff3e0;
+            padding: 15px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            border: 2px dashed #f39c12;
+            text-align: center;
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        .control-group {
+            margin-bottom: 15px;
+        }
+        .control-group label {
+            display: flex;
+            justify-content: space-between;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #34495e;
+        }
+        
+        input[type="range"] { width: 100%; cursor: pointer; }
+        input[type="number"] {
+            width: 60px;
+            padding: 2px 5px;
+            font-weight: bold;
+            text-align: center;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+        }
+
+        .btn-shoot {
+            background-color: #e74c3c;
+            color: white;
+            border: none;
+            padding: 15px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s;
+        }
+        .btn-shoot:hover { background-color: #c0392b; }
+        
+        #message {
+            margin-top: 15px;
+            font-weight: bold;
+            text-align: center;
+            min-height: 24px;
+            color: #e74c3c;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🏀 이차함수 농구 슛!</h1>
+    <p class="subtitle">슬라이더를 움직여 포물선을 맞추고 슛을 쏘세요</p>
+
+    <div class="game-container">
+        <!-- 캔버스 (게임 화면) -->
+        <div>
+            <canvas id="gameCanvas" width="500" height="500"></canvas>
+        </div>
+
+        <!-- 조작 패널 -->
+        <div class="controls">
+            <div class="level-info">
+                <h3 id="levelTitle">단계: 1 / 5</h3>
+                <p>🏀 시작 위치: <span id="startPos">(1, 2)</span></p>
+                <p>🥅 골대 위치: <span id="hoopPos">(7, 4)</span></p>
+            </div>
+
+            <div class="equation-box">
+                y = <span id="valA">-1</span>(x - <span id="valP">0</span>)² + <span id="valQ">0</span>
+            </div>
+
+            <div class="control-group">
+                <label><span>a (그래프의 폭과 방향)</span> <input type="number" id="numA" step="0.1" value="-1"></label>
+                <input type="range" id="rangeA" min="-3" max="3" step="0.1" value="-1">
+            </div>
+            
+            <div class="control-group">
+                <label><span>p (꼭짓점 x좌표)</span> <input type="number" id="numP" step="0.5" value="4"></label>
+                <input type="range" id="rangeP" min="-2" max="10" step="0.5" value="4">
+            </div>
+
+            <div class="control-group">
+                <label><span>q (꼭짓점 y좌표)</span> <input type="number" id="numQ" step="0.5" value="5"></label>
+                <input type="range" id="rangeQ" min="-2" max="12" step="0.5" value="5">
+            </div>
+
+            <button class="btn-shoot" id="btnShoot">슛 던지기! 🏀</button>
+            <div id="message"></div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // UI 요소
+        const rangeA = document.getElementById('rangeA');
+        const rangeP = document.getElementById('rangeP');
+        const rangeQ = document.getElementById('rangeQ');
+        const numA = document.getElementById('numA');
+        const numP = document.getElementById('numP');
+        const numQ = document.getElementById('numQ');
+        
+        const valA = document.getElementById('valA');
+        const valP = document.getElementById('valP');
+        const valQ = document.getElementById('valQ');
+        
+        const btnShoot = document.getElementById('btnShoot');
+        const message = document.getElementById('message');
+        const levelTitle = document.getElementById('levelTitle');
+        const startPosTxt = document.getElementById('startPos');
+        const hoopPosTxt = document.getElementById('hoopPos');
+
+        // 좌표계 설정 (1단위 = 40픽셀)
+        const SCALE = 40;
+        const OFFSET_X = 40;  // 왼쪽 여백
+        const OFFSET_Y = 460; // 아래 여백
+
+        // 레벨 데이터
+        const levels = [
+            { start: {x: 1, y: 2}, hoop: {x: 7, y: 2} }, // 기본 포물선
+            { start: {x: 2, y: 3}, hoop: {x: 8, y: 6} }, // 꼭짓점이 높은 포물선
+            { start: {x: 0, y: 5}, hoop: {x: 6, y: 2} }, // a값이 완만한 포물선
+            { start: {x: 1, y: 1}, hoop: {x: 9, y: 7} }, // 멀리 쏘는 포물선
+            { start: {x: 2, y: 6}, hoop: {x: 8, y: 3} }  // 내리막 포물선
+        ];
+        
+        let currentLevel = 0;
+        let isAnimating = false;
+        let ball = { x: 0, y: 0 };
+        
+        // 논리 좌표를 캔버스 픽셀 좌표로 변환
+        function toPx(x, y) {
+            return { cx: OFFSET_X + x * SCALE, cy: OFFSET_Y - y * SCALE };
+        }
+
+        // 입력값 동기화 및 그래프 업데이트
+        function syncInputs(e) {
+            if(isAnimating) return;
+            
+            let source = e.target;
+            let id = source.id;
+            let val = parseFloat(source.value);
+
+            if(id.includes('A')) { rangeA.value = val; numA.value = val; valA.innerText = val; }
+            if(id.includes('P')) { rangeP.value = val; numP.value = val; valP.innerText = val; }
+            if(id.includes('Q')) { rangeQ.value = val; numQ.value = val; valQ.innerText = val; }
+            
+            message.innerText = "";
+            drawScene();
+        }
+
+        [rangeA, rangeP, rangeQ, numA, numP, numQ].forEach(el => {
+            el.addEventListener('input', syncInputs);
+        });
+
+        // 현재 수식 계산 f(x)
+        function f(x) {
+            let a = parseFloat(numA.value);
+            let p = parseFloat(numP.value);
+            let q = parseFloat(numQ.value);
+            return a * Math.pow(x - p, 2) + q;
+        }
+
+        // 전체 씬 그리기
+        function drawScene() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawGrid();
+            drawParabolaPreview();
+            drawHoop();
+            
+            if(!isAnimating) {
+                // 애니메이션 중이 아닐 때는 시작 위치에 공을 그림
+                let start = levels[currentLevel].start;
+                drawBall(start.x, start.y);
+            } else {
+                // 애니메이션 중에는 이동하는 공을 그림
+                drawBall(ball.x, ball.y);
+            }
+        }
+
+        function drawGrid() {
+            ctx.strokeStyle = '#ecf0f1';
+            ctx.lineWidth = 1;
+            ctx.font = '12px Arial';
+            ctx.fillStyle = '#95a5a6';
+            ctx.textAlign = 'center';
+
+            for(let i = 0; i <= 11; i++) {
+                // 세로선 및 X축 숫자
+                let px = toPx(i, 0).cx;
+                ctx.beginPath(); ctx.moveTo(px, 0); ctx.lineTo(px, canvas.height); ctx.stroke();
+                if(i > 0) ctx.fillText(i, px, OFFSET_Y + 20);
+
+                // 가로선 및 Y축 숫자
+                let py = toPx(0, i).cy;
+                ctx.beginPath(); ctx.moveTo(0, py); ctx.lineTo(canvas.width, py); ctx.stroke();
+                if(i > 0) ctx.fillText(i, OFFSET_X - 20, py + 5);
+            }
+
+            // X축, Y축 굵게
+            ctx.strokeStyle = '#2c3e50';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(OFFSET_X, 0); ctx.lineTo(OFFSET_X, canvas.height); ctx.stroke(); // Y
+            ctx.beginPath(); ctx.moveTo(0, OFFSET_Y); ctx.lineTo(canvas.width, OFFSET_Y); ctx.stroke(); // X
+            ctx.fillText("O", OFFSET_X - 15, OFFSET_Y + 15);
+        }
+
+        function drawHoop() {
+            let hoop = levels[currentLevel].hoop;
+            let pos = toPx(hoop.x, hoop.y);
+
+            // 림 (빨간 테두리)
+            ctx.strokeStyle = '#e74c3c';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(pos.cx - 15, pos.cy);
+            ctx.lineTo(pos.cx + 15, pos.cy);
+            ctx.stroke();
+
+            // 백보드
+            ctx.strokeStyle = '#bdc3c7';
+            ctx.lineWidth = 6;
+            ctx.beginPath();
+            ctx.moveTo(pos.cx + 20, pos.cy - 30);
+            ctx.lineTo(pos.cx + 20, pos.cy + 30);
+            ctx.stroke();
+        }
+
+        function drawBall(x, y) {
+            let pos = toPx(x, y);
+            ctx.fillStyle = '#e67e22';
+            ctx.beginPath();
+            ctx.arc(pos.cx, pos.cy, 12, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 농구공 줄무늬
+            ctx.strokeStyle = '#d35400';
+            ctx.lineWidth = 2;
+            ctx.beginPath(); ctx.moveTo(pos.cx - 12, pos.cy); ctx.lineTo(pos.cx + 12, pos.cy); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(pos.cx, pos.cy - 12); ctx.lineTo(pos.cx, pos.cy + 12); ctx.stroke();
+        }
+
+        // 실시간 포물선 미리보기 (점선)
+        function drawParabolaPreview() {
+            ctx.strokeStyle = 'rgba(52, 152, 219, 0.6)';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([10, 10]);
+            ctx.beginPath();
+
+            for(let x = 0; x <= 12; x += 0.1) {
+                let y = f(x);
+                let pos = toPx(x, y);
+                if (x === 0) ctx.moveTo(pos.cx, pos.cy);
+                else ctx.lineTo(pos.cx, pos.cy);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]); // 점선 초기화
+        }
+
+        // 레벨 초기화
+        function initLevel() {
+            let lvl = levels[currentLevel];
+            levelTitle.innerText = `단계: ${currentLevel + 1} / ${levels.length}`;
+            startPosTxt.innerText = `(${lvl.start.x}, ${lvl.start.y})`;
+            hoopPosTxt.innerText = `(${lvl.hoop.x}, ${lvl.hoop.y})`;
+            
+            // 공 초기 위치
+            ball.x = lvl.start.x;
+            ball.y = lvl.start.y;
+            
+            message.style.color = '#e74c3c';
+            message.innerText = "";
+            drawScene();
+        }
+
+        // 슛 애니메이션 및 판정
+        btnShoot.addEventListener('click', () => {
+            if(isAnimating) return;
+
+            let a = parseFloat(numA.value);
+            let lvl = levels[currentLevel];
+
+            // 1. 공이 던져지려면 a가 음수여야 함 (위로 볼록)
+            if (a >= 0) {
+                message.innerText = "농구공은 포물선(위로 볼록)을 그려야 합니다. a값을 음수로 변경하세요!";
+                return;
+            }
+
+            // 2. 그려진 그래프가 공의 시작점을 지나는지 확인 (오차 0.3 허용)
+            let startYCalc = f(lvl.start.x);
+            if (Math.abs(startYCalc - lvl.start.y) > 0.3) {
+                message.innerText = "미리보기 선이 농구공의 시작 위치를 통과하지 않습니다!";
+                return;
+            }
+
+            // 애니메이션 시작
+            isAnimating = true;
+            message.innerText = "슛!!!";
+            ball.x = lvl.start.x;
+            
+            let animInterval = setInterval(() => {
+                ball.x += 0.1; // x축으로 조금씩 이동
+                ball.y = f(ball.x); // 그래프 수식에 따른 y 위치 계산
+
+                drawScene();
+
+                // 골대에 도달했는지 확인
+                if (ball.x >= lvl.hoop.x) {
+                    clearInterval(animInterval);
+                    isAnimating = false;
+
+                    let targetYcalc = f(lvl.hoop.x);
+                    // 골대 높이와 궤적의 높이가 일치하는지 (오차 0.5 허용)
+                    if (Math.abs(targetYcalc - lvl.hoop.y) <= 0.5) {
+                        message.style.color = '#27ae60';
+                        message.innerText = "🎉 깔끔한 클린 샷! (골인)";
+                        
+                        setTimeout(() => {
+                            if (currentLevel < levels.length - 1) {
+                                currentLevel++;
+                                initLevel();
+                            } else {
+                                alert("모든 단계를 클리어했습니다! 훌륭한 수학 실력입니다.");
+                                currentLevel = 0;
+                                initLevel();
+                            }
+                        }, 2000);
+                    } else {
+                        message.style.color = '#e74c3c';
+                        message.innerText = "앗, 빗나갔습니다! 꼭짓점이나 폭을 다시 조절해보세요.";
+                    }
+                }
+
+                // 공이 화면 밖으로 나가면 종료
+                if (ball.y < -2 || ball.x > 12) {
+                    clearInterval(animInterval);
+                    isAnimating = false;
+                    message.style.color = '#e74c3c';
+                    message.innerText = "공이 화면 밖으로 벗어났습니다!";
+                }
+            }, 30);
+        });
+
+        // 초기 시작
+        initLevel();
+    </script>
+</body>
+</html>
